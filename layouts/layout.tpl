@@ -129,6 +129,7 @@
 
     </head>
     <body class="{% if customer %}customer-logged-in{% endif %} template-{{ template | replace('.', '-') }}">
+        {{ component('nubesdk-slot', { type: "before_main_content" }) }}
         {# Facebook comments on product page #}
 
         {% if template == 'product' %}
