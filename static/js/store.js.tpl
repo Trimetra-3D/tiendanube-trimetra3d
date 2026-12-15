@@ -2774,7 +2774,11 @@ DOMContentLoaded.addEventOrExecute(() => {
 
 	        var installments_to_use = max_installments_without_interests;
 	        var promo_installments = parseInt($installments_summary.attr('data-promo-installments'), 10);
-	        var promo_applies = $installments_summary.attr('data-promo-eligible') === 'true' && parseInt(installments_to_use[0], 10) === promo_installments;
+	        var promo_is_configured = $installments_summary.attr('data-promo-eligible') === 'true' && promo_installments > 1;
+	        if (promo_is_configured && $installments_summary.attr('data-use-configured-promo') === 'true' && variant.price_number) {
+	            installments_to_use = [promo_installments, variant.price_number / promo_installments];
+	        }
+	        var promo_applies = promo_is_configured && parseInt(installments_to_use[0], 10) === promo_installments;
 	        $installments_summary.removeClass('item-installments--promo');
 	        if (promo_applies) {
 	            $installments_summary.addClass('item-installments--promo');
