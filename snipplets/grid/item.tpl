@@ -183,7 +183,9 @@
                     {% endif %}
                     {% if product.display_price %}
                         {% set product_max_installments_without_interests = product.get_max_installments(false) %}
-                        {% set product_can_show_installments = product.show_installments and product.display_price and product_max_installments_without_interests and product_max_installments_without_interests.installment > 1 and settings.product_installments and not reduced_item %}
+                        {% set grid_promo_is_active = include('snipplets/payment-installments-config.tpl', { mode: 'has_active_promo' }) | trim == 'true' %}
+                        {% set grid_promo_is_eligible = grid_promo_is_active and (include('snipplets/payment-promo-product-eligibility.tpl') | trim == 'true') %}
+                        {% set product_can_show_installments = not reduced_item and (grid_promo_is_eligible or (product.show_installments and settings.product_installments and product_max_installments_without_interests and product_max_installments_without_interests.installment > 1)) %}
                         
                         {% if is_subscription_only %}
                             {# Subscription only products: use subscription-price component with product_list location #}
@@ -217,7 +219,8 @@
                                 }}
                                 {% if product_can_show_installments %}
                                     {% include 'snipplets/product/product-installments-summary.tpl' with {
-                                        installments_container_class: 'item-installments mt-1'
+                                        installments_container_class: 'item-installments mt-1',
+                                        installments_use_configured_promotion: true
                                     } %}
                                 {% endif %}
                             </div>

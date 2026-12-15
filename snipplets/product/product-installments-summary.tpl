@@ -9,7 +9,8 @@
 {%- set product_installments_limit = installments_limit | default(product_default_installments_limit) -%}
 {%- set max_installments_without_interests = product.get_max_installments(false) -%}
 {%- set available_installments = max_installments_without_interests ? max_installments_without_interests.installment : 0 -%}
-{%- set installments_to_show = available_installments > product_installments_limit ? product_installments_limit : available_installments -%}
+{%- set installments_use_promo = installments_use_configured_promotion | default(false) and product_promo_applies -%}
+{%- set installments_to_show = installments_use_promo ? product_promo_installments : (available_installments > product_installments_limit ? product_installments_limit : available_installments) -%}
 {%- set product_installments_is_promo = product_promo_applies and installments_to_show == product_promo_installments -%}
 
 {%- if installments_to_show > 1 -%}
@@ -17,6 +18,7 @@
     <div
         class="js-max-installments-container {{ installments_container_class | default('') }}{% if product_installments_is_promo %} item-installments--promo{% endif %}"
         data-max-installments="{{ product_installments_limit }}"
+        {% if installments_use_promo %}data-use-configured-promo="true"{% endif %}
         data-promo-eligible="{{ product_promo_applies ? 'true' : 'false' }}"
         data-promo-installments="{{ product_promo_installments }}">
         <span class="js-max-installments">

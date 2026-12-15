@@ -2241,7 +2241,84 @@ DOMContentLoaded.addEventOrExecute(() => {
 
     var nav_height = jQueryNuvem(".js-head-main").innerHeight();
 
+    var gridPaymentRatesRequested = false;
+    var gridPaymentRates = null;
+    var originalGridPaymentLabels = new WeakMap();
+
+    function getGridPaymentCandidate(card) {
+        var container = card.querySelector('.js-product-container[data-variants]');
+        var price = card.querySelector('.js-price-display[data-product-price]');
+        var discounted = card.querySelector('.js-item-cash-price .js-payment-discount-price-product');
+        var label = card.querySelector('.js-item-cash-price .js-payment-discount-name-product');
+        var link = card.querySelector('a.item-link[href]');
+        if (!container || !price || !discounted || !label || !link) return null;
+
+        var base = price.hasAttribute('content')
+            ? Math.round(Number(price.getAttribute('content')) * 100)
+            : Number(price.dataset.productPrice);
+        var effective = Number(discounted.getAttribute('data-priceraw-without-shipping'));
+        if (!Number.isSafeInteger(base) || !Number.isSafeInteger(effective) || effective <= 0 || effective >= base) return null;
+
+        var variants;
+        try { variants = JSON.parse(container.dataset.variants); } catch (_) { return null; }
+        if (!Array.isArray(variants)) return null;
+        var matching = variants.filter(function(variant) {
+            return variant.price_number_raw === base && String(variant.product_id) === card.dataset.productId
+                && variant.is_visible !== false && !variant.contact;
+        });
+        if (!matching.length || !matching.every(function(variant) {
+            var visibility = variant.popup_discount_visibility;
+            return visibility?.['pagos-personalizados']?.methods?.cash?.show_discount === true
+                && visibility?.['pago-nube']?.methods?.wire_transfer?.show_discount === true;
+        })) return null;
+
+        var url = new URL(link.href);
+        if (url.origin !== location.origin || !url.pathname.startsWith('/productos/')) return null;
+        return { url: url, label: label, base: base, effective: effective };
+    }
+
+    function syncGridPaymentOptions() {
+        var cards = document.querySelectorAll('.js-item-product[data-product-id]');
+        var firstCandidate = null;
+        cards.forEach(function(card) {
+            var candidate = getGridPaymentCandidate(card);
+            if (!firstCandidate && candidate) firstCandidate = candidate;
+            var label = card.querySelector('.js-item-cash-price .js-payment-discount-name-product');
+            if (!label) return;
+            var combined = 'Efectivo (ARS o USD) o Transferencia';
+            if (label.textContent.trim() !== combined) originalGridPaymentLabels.set(label, label.textContent.trim());
+            var nativeLabel = originalGridPaymentLabels.get(label);
+            var samePrice = gridPaymentRates && candidate
+                && Math.abs(Math.round(candidate.base * (1 - gridPaymentRates / 100)) - candidate.effective) <= 1;
+            var text = samePrice && /^(?:Transferencia|Efectivo(?:\s*[-–—]\s*ARS\s+o\s+USD)?)$/i.test(nativeLabel || '')
+                ? combined : nativeLabel;
+            if (text && label.textContent.trim() !== text) label.textContent = text;
+        });
+        if (gridPaymentRatesRequested || !firstCandidate) return;
+        gridPaymentRatesRequested = true;
+
+        // The discounts are configured per payment method. The card's variant data
+        // separately confirms that both methods apply to its current price.
+        fetch(firstCandidate.url, { cache: 'no-cache', credentials: 'same-origin' })
+            .then(function(response) { return response.ok ? response.text() : ''; })
+            .then(function(html) {
+                if (!html) return;
+                var detail = document.implementation.createHTMLDocument('');
+                var template = detail.createElement('template');
+                template.innerHTML = html;
+                var cash = template.content.querySelector('#info-payment-method-cash');
+                var wire = template.content.querySelector('#info-payment-method-wire_transfer');
+                var cashRate = Number(cash?.querySelector('.js-price-with-discount')?.dataset.paymentDiscount);
+                var wireRate = Number(wire?.querySelector('.js-price-with-discount')?.dataset.paymentDiscount);
+                if (cashRate > 0 && cashRate < 100 && cashRate === wireRate && /ARS\s+o\s+USD/i.test(cash.textContent)) {
+                    gridPaymentRates = cashRate;
+                    syncGridPaymentOptions();
+                }
+            }).catch(function() {});
+    }
+
     function normalizeProductCardCashLabels(scope) {
+        syncGridPaymentOptions();
         var $cash_price_items = scope ? jQueryNuvem(scope).find(".js-item-cash-price") : jQueryNuvem(".js-item-cash-price");
 
         $cash_price_items.each(function() {
@@ -2774,7 +2851,11 @@ DOMContentLoaded.addEventOrExecute(() => {
 
 	        var installments_to_use = max_installments_without_interests;
 	        var promo_installments = parseInt($installments_summary.attr('data-promo-installments'), 10);
-	        var promo_applies = $installments_summary.attr('data-promo-eligible') === 'true' && parseInt(installments_to_use[0], 10) === promo_installments;
+	        var promo_is_configured = $installments_summary.attr('data-promo-eligible') === 'true' && promo_installments > 1;
+	        if (promo_is_configured && $installments_summary.attr('data-use-configured-promo') === 'true' && variant.price_number) {
+	            installments_to_use = [promo_installments, variant.price_number / promo_installments];
+	        }
+	        var promo_applies = promo_is_configured && parseInt(installments_to_use[0], 10) === promo_installments;
 	        $installments_summary.removeClass('item-installments--promo');
 	        if (promo_applies) {
 	            $installments_summary.addClass('item-installments--promo');
