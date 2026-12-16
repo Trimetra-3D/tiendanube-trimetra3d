@@ -2708,6 +2708,26 @@ DOMContentLoaded.addEventOrExecute(() => {
             }
         {% endif %}
 
+        // Keep the PDP status independent of the optional native stock counter.
+        if (variant.element === '#single-product' && typeof variant.available === 'boolean') {
+            var statusRoot = document.querySelector('#single-product .product-availability');
+            if (statusRoot) {
+                var inStock = statusRoot.querySelector('.js-product-availability-available');
+                var soldOut = statusRoot.querySelector('.js-product-availability-unavailable');
+                var units = statusRoot.querySelector('.js-product-availability-stock-label');
+                var count = statusRoot.querySelector('.js-product-availability-stock-count');
+                var available = variant.available && variant.stock !== 0;
+                var counted = available && Number.isInteger(variant.stock) && variant.stock > 0;
+                if (inStock) inStock.style.display = available ? '' : 'none';
+                if (soldOut) soldOut.style.display = available ? 'none' : '';
+                if (units) {
+                    units.hidden = !counted;
+                    units.style.display = counted ? '' : 'none';
+                }
+                if (count) count.textContent = counted ? String(variant.stock) : '';
+            }
+        }
+
 	    var sku = parent.find('.js-product-sku');
 	    if(sku.length) {
 	        sku.text(variant.sku).show();
